@@ -82,10 +82,12 @@ jobs:
           workspaces: "./src-tauri -> target"
           key: ${{ matrix.platform }}-${{ matrix.rust_target }}
 
-      - name: libclang for bindgen (Windows)
+      - name: Windows build env (libclang for bindgen, static CRT for llama.cpp)
         if: runner.os == 'Windows'
         shell: bash
-        run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+        run: |
+          echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+          echo "LLAMA_STATIC_CRT=1" >> "$GITHUB_ENV"
 
       - run: npm ci
 

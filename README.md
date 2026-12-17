@@ -60,7 +60,7 @@ npm run dev      # run Frost in development
 npm run build    # build installers into src-tauri/target/release/bundle
 ```
 
-The first build takes a while: the `sherpa-onnx` crate downloads prebuilt static sherpa-onnx + onnxruntime libraries for your platform, and `llama-cpp-2` compiles llama.cpp from source. On Windows the C runtime is linked statically (`src-tauri/.cargo/config.toml`) to match the prebuilt sherpa-onnx libraries, so the app doesn't need the VC++ redistributable.
+The first build takes a while: the `sherpa-onnx` crate downloads prebuilt static sherpa-onnx + onnxruntime libraries for your platform, and `llama-cpp-2` compiles llama.cpp from source. On Windows the C runtime is linked statically (`.cargo/config.toml`) to match the prebuilt sherpa-onnx libraries, so the app doesn't need the VC++ redistributable.
 
 ### Continuous integration
 
