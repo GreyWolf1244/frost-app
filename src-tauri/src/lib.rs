@@ -94,7 +94,7 @@ fn warm(stt: Arc<stt::Stt>, llm: Arc<llm::Llm>) {
         if let Err(e) = stt.ensure_loaded() {
             eprintln!("[frost] stt warm-up: {e}");
         }
-        if let Err(e) = llm.ensure_loaded() {
+        if let Err(e) = llm.warm_up() {
             eprintln!("[frost] llm warm-up: {e}");
         }
     });
@@ -209,7 +209,7 @@ pub fn run() {
                         let _ = s.ensure_loaded();
                     }
                     if models::is_ready(&d, &models::LLM) {
-                        let _ = l.ensure_loaded();
+                        let _ = l.warm_up();
                     }
                 });
             }

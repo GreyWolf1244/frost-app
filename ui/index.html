@@ -163,7 +163,7 @@ kbd{font:500 12px Inter,system-ui,sans-serif;padding:1px 6px;border-radius:6px;b
 @keyframes tin{from{opacity:0;transform:translateY(24px) scale(.97)}}
 .th{display:flex;align-items:center;gap:10px}
 .th .av{width:32px;height:32px}
-.th div{flex:1;min-width:0;font-size:13px}
+.th div:not(.av){flex:1;min-width:0;font-size:13px}
 .th b{font-weight:600}.th small{color:var(--ink3);margin-left:6px;letter-spacing:.08em}
 .tx{margin:8px 2px 10px;font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr{display:flex;gap:6px}
@@ -189,8 +189,8 @@ kbd{font:500 12px Inter,system-ui,sans-serif;padding:1px 6px;border-radius:6px;b
 .toast.review .tx{color:var(--ink2);font-style:italic}
 .toast.review .tr{justify-content:flex-end}
 /* model download */
-#models{display:grid;place-items:center;padding:20px;z-index:40;background:rgba(247,242,236,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#models .card{width:min(460px,100%)}
+#models{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:20px;overflow:auto;z-index:40;background:rgba(247,242,236,.55);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#models .card{width:min(460px,100%);background:rgba(255,255,255,.6)}
 #models h2{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:18px 0 4px}
 .mrow{padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.5);border:1px solid var(--line);margin-top:10px}
 .mtop{display:flex;align-items:baseline;gap:8px;font-size:14px}
@@ -316,8 +316,8 @@ kbd{font:500 12px Inter,system-ui,sans-serif;padding:1px 6px;border-radius:6px;b
     <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4 7l16 10M20 7L4 17M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg></span>Frost</div>
     <h2>Download voice models</h2>
     <p class="tag">Frost turns your voice into text right on this computer. It needs two models, downloaded once.</p>
-    <div class="mrow" id="m-stt"><div class="mtop"><b>Speech to text</b><small>NVIDIA Parakeet TDT 0.6B · 460 MB</small><span class="mst"></span></div><div class="bar"><i></i></div></div>
-    <div class="mrow" id="m-llm"><div class="mtop"><b>Smart cleanup</b><small>Qwen2.5 1.5B Instruct · 1.1 GB</small><span class="mst"></span></div><div class="bar"><i></i></div></div>
+    <div class="mrow" id="m-stt"><div class="mtop"><b>Speech to text</b><small>Parakeet TDT 0.6B · 460 MB</small><span class="mst"></span></div><div class="bar"><i></i></div></div>
+    <div class="mrow" id="m-llm"><div class="mtop"><b>Smart cleanup</b><small>Qwen2.5 1.5B · 1.1 GB</small><span class="mst"></span></div><div class="bar"><i></i></div></div>
     <p class="err" id="mErr" role="alert"></p>
     <button class="btn primary" id="mGo">Download</button>
     <button class="btn later" id="mLater">Not now</button>
@@ -758,6 +758,7 @@ if(DESK){
   $("#sNote").textContent="Dictation runs on this computer with NVIDIA Parakeet, and cleanup with a small local AI. Nothing you say leaves your device.";
   micBtn.title="Dictate (Alt+D, or hold Ctrl+Space)";
   TAURI.event.listen("model-progress",e=>{const p=e.payload;modelRow(p.id,p);
+    if(p.phase==="download"||p.phase==="verify"||p.phase==="extract")M.downloading=true;else if(p.phase==="paused"||p.phase==="error")M.downloading=false;
     if(p.phase==="error")mErr.textContent=p.message||"The download stopped. Check your connection and try again.";
     if(p.phase==="done"){if(p.id==="stt")M.stt=true;if(p.id==="llm")M.llm=true}modelsButton();deskHints()});
   TAURI.event.listen("models-finished",e=>{M.downloading=false;refreshModels().then(()=>{if(M.stt&&M.llm){miniToast("Voice models ready");setTimeout(closeModels,900)}})});
