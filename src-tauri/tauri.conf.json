@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Frost",
+  "version": "0.1.0",
+  "identifier": "app.frost.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Frost",
+        "width": 1100,
+        "height": 760,
+        "minWidth": 420,
+        "minHeight": 520,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "SocialNetworking",
+    "shortDescription": "Rooms for text and voice, with on-device dictation",
+    "longDescription": "Frost is peer-to-peer text and voice chat rooms with on-device speech-to-text (NVIDIA Parakeet) and a local AI cleanup pass. No accounts, no paid APIs, and your speech never leaves your computer.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

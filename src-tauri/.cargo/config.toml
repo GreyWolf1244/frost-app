@@ -1,0 +1,11 @@
+# Link the C runtime statically on Windows. sherpa-onnx's prebuilt static libs
+# are built with /MT, so llama.cpp (LLAMA_STATIC_CRT=1) and Rust must match.
+# It also means the app doesn't need the VC++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+LLAMA_STATIC_CRT = "1"
