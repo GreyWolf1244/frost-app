@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Frost</title>
+<style>@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter-latin.woff2) format("woff2")}</style>
+<style>
+/* Frost's own notification popups (desktop app). This page lives in a small transparent,
+   always-on-top window in the bottom-right corner that never takes focus. */
+:root{--ink:#334155;--ink2:#475569;--ink3:#5f6b7d;--deep:#5560cf;--accent:#7d8cf2;--accent2:#a5b0fa;--accent-soft:rgba(125,140,242,.14);--line:rgba(255,255,255,.85);--ease:cubic-bezier(.22,.8,.3,1)}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent!important;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.hidden{display:none!important}
+#stack{display:flex;flex-direction:column;gap:10px;align-items:flex-end;padding:12px 18px 14px}
+/* A window can't blur what's behind it from CSS, so the frost is painted: a near-opaque
+   milky glass with the app's soft lilac/peach tint. */
+.toast{position:relative;width:330px;border-radius:22px;padding:14px 14px 12px;cursor:pointer;overflow:hidden;
+  background:linear-gradient(150deg,rgba(255,252,248,.96) 0%,rgba(246,243,253,.95) 55%,rgba(241,246,252,.95) 100%);
+  border:1px solid var(--line);box-shadow:0 8px 24px rgba(60,70,120,.18),0 1px 4px rgba(60,70,120,.10);
+  animation:tin .32s var(--ease);transition:opacity .25s,transform .25s var(--ease)}
+.toast::before{content:"";position:absolute;inset:-40% -20% auto auto;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(220,207,255,.55),transparent 70%);pointer-events:none}
+.toast::after{content:"";position:absolute;inset:auto auto -50% -15%;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(255,216,198,.45),transparent 70%);pointer-events:none}
+.toast>*{position:relative;z-index:1}
+.toast:hover{box-shadow:0 10px 28px rgba(60,70,120,.22),0 1px 4px rgba(60,70,120,.10)}
+.toast.out{opacity:0;transform:translateX(24px) scale(.97)}
+@keyframes tin{from{opacity:0;transform:translateY(18px) scale(.97)}}
+.th{display:flex;align-items:center;gap:10px}
+.av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:600;letter-spacing:.02em}
+.who{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who b{font-weight:600}.who small{color:var(--ink3);margin-left:6px;letter-spacing:.08em}
+.icon{width:30px;height:30px;border-radius:999px;display:inline-grid;place-items:center;color:var(--ink2);flex:none;transition:background .2s,color .2s}
+.icon:hover{background:rgba(255,255,255,.9);color:var(--ink)}
+.icon svg{width:16px;height:16px}
+.tx{margin:8px 2px 2px;font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.tr{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:500;background:rgba(255,255,255,.8);border:1px solid var(--line);transition:transform .2s var(--ease),filter .2s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--deep) linear-gradient(135deg,#5a66d6,#6f5fcf);color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(125,140,242,.35)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn svg{width:14px;height:14px}
+.ricon{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,236,226,.95);color:#c2733f}
+.ricon.ok{background:rgba(226,236,255,.95);color:var(--deep)}
+.ricon svg{width:17px;height:17px}
+.toast.review .tx{color:var(--ink2);font-style:italic}
+.toast.note .tx{color:var(--ink2)}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="stack" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+const T=window.__TAURI__;if(!T||!T.core)return;
+const inv=(c,a)=>T.core.invoke(c,a).catch(e=>console.log("[Frost popup]",c,e));
+const stack=document.getElementById("stack");
+const MAX=3,LIFE=6000,REVIEW_LIFE=9000;
+const ICON_X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const ICON_MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const ICON_ALERT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+const ICON_FLAKE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4 7l16 10M20 7L4 17M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg>';
+let voiceOn=false;
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%360}
+function initials(n){const p=(n||"?").trim().split(/\s+/);return((p[0]||"?")[0]+(p[1]?p[1][0]:"")).toUpperCase()}
+function avatar(name){const a=el("div","av",initials(name));const h=hue(name||"?");
+  a.style.backgroundColor=`hsl(${h} 45% 29%)`;a.style.backgroundImage=`linear-gradient(135deg,hsl(${h} 48% 30%),hsl(${(h+50)%360} 45% 28%))`;return a}
+
+/* Resize the window to the stack after every change; an empty stack hides the window. */
+let raf=0;
+function relayout(){cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{
+  const live=[...stack.children].filter(t=>!t.classList.contains("out"));
+  inv("popup_layout",{height:live.length?Math.ceil(stack.getBoundingClientRect().height):0})})}
+function removeNow(t){if(t.parentNode)t.remove();relayout()}
+
+function add(t,life){
+  const live=[...stack.children].filter(x=>!x.classList.contains("out"));
+  for(let i=0;i<=live.length-MAX;i++)live[i].remove();
+  let timer,left=life,start;
+  const close=()=>{if(t._closing)return;t._closing=true;clearTimeout(timer);t.classList.add("out");setTimeout(()=>removeNow(t),260)};
+  const run=()=>{start=Date.now();clearTimeout(timer);timer=setTimeout(close,left)};
+  t.addEventListener("mouseenter",()=>{clearTimeout(timer);left=Math.max(1500,left-(Date.now()-start))});
+  t.addEventListener("mouseleave",run);
+  t._close=close;stack.appendChild(t);run();relayout();return close}
+
+function head(t,iconOrAv,title,sub){const h=el("div","th");h.appendChild(iconOrAv);const who=el("div","who");who.appendChild(el("b",null,title));
+  if(sub)who.appendChild(el("small",null,sub));h.appendChild(who);
+  const x=el("button","icon");x.innerHTML=ICON_X;x.setAttribute("aria-label","Dismiss");x.onclick=e=>{e.stopPropagation();t._close()};h.appendChild(x);t.appendChild(h)}
+
+function msgToast(p){const t=el("div","toast msg");t.dataset.mid=p.id||"";
+  head(t,avatar(p.name),p.name||"Someone",p.code||"");
+  t.appendChild(el("div","tx",p.text||""));
+  const r=el("div","tr");const jv=el("button","btn primary tjv");jv.innerHTML=ICON_MIC+"Join voice";jv.classList.toggle("hidden",!voiceOn);
+  jv.onclick=e=>{e.stopPropagation();t._close();act("voice")};r.appendChild(jv);t.appendChild(r);r.classList.toggle("hidden",!voiceOn);
+  t.onclick=()=>{t._close();act("open")};
+  add(t,LIFE)}
+
+function reviewToast(p){[...stack.querySelectorAll('.toast.review')].forEach(x=>{if(x.dataset.mid===p.id)x.remove()});
+  const t=el("div","toast review");t.dataset.mid=p.id||"";const ic=el("span","ricon");ic.innerHTML=ICON_ALERT;
+  head(t,ic,"Check the message you sent?",null);
+  t.appendChild(el("div","tx","“"+(p.text||"")+"”"));
+  const r=el("div","tr");const eb=el("button","btn primary","Review");eb.onclick=e=>{e.stopPropagation();t._close();act("review",p.id)};r.appendChild(eb);t.appendChild(r);
+  t.onclick=()=>{t._close();act("review",p.id)};
+  add(t,REVIEW_LIFE)}
+
+function noteToast(p){const t=el("div","toast note");const ic=el("span","ricon ok");ic.innerHTML=ICON_FLAKE;
+  head(t,ic,p.title||"Frost",null);if(p.text)t.appendChild(el("div","tx",p.text));
+  t.onclick=()=>{t._close();act("open")};add(t,LIFE)}
+
+function act(action,id){inv("popup_action",{action,id:id||null})}
+
+T.event.listen("popup",e=>{const p=e.payload||{};
+  switch(p.kind){
+    case "msg":voiceOn=!!p.voice;msgToast(p);break;
+    case "review":reviewToast(p);break;
+    case "note":noteToast(p);break;
+    case "update":stack.querySelectorAll('.toast.msg').forEach(t=>{if(t.dataset.mid===String(p.id)){const x=t.querySelector(".tx");if(x)x.textContent=p.text||""}});relayout();break;
+    case "voice":voiceOn=!!p.on;stack.querySelectorAll(".toast.msg .tr").forEach(r=>{r.classList.toggle("hidden",!voiceOn);const b=r.querySelector(".tjv");if(b)b.classList.toggle("hidden",!voiceOn)});relayout();break;
+    case "clear":[...stack.children].forEach(t=>t.remove());relayout();break;
+  }});
+relayout();
+})();
+</script>
+</body>
+</html>

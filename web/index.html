@@ -180,6 +180,7 @@ kbd{font:500 12px Inter,system-ui,sans-serif;padding:1px 6px;border-radius:6px;b
 .msg:hover .ebtn,.ebtn:focus-visible{opacity:1}
 .ebtn:hover{background:rgba(255,255,255,.7);color:var(--ink)}
 .edtag{font-size:11px;color:var(--ink3);margin:3px 12px 0;display:flex;align-items:center;gap:5px}
+.edtag.warn{color:#c2733f;cursor:pointer}.edtag.warn:hover{text-decoration:underline}
 .edtag.tidy::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 1.2s infinite}
 .bub.editing{padding:6px 10px;min-width:min(420px,60vw);box-shadow:0 0 0 4px var(--accent-soft)}
 .bub textarea.etxt{display:block;width:100%;border:0;outline:none;background:transparent;color:inherit;resize:none;font:inherit;line-height:22px;padding:2px 4px;max-height:200px}
@@ -372,7 +373,7 @@ const S={name:store.get("name","")||randName(),autoSend:DESK?store.get("deskSend
   clean:store.get("clean",true),focused:document.hasFocus(),msgs:new Map(),owners:new Map(),
   peer:null,myId:null,isHost:false,code:null,conns:new Map(),hostConn:null,members:new Map(),leaving:false,
   local:null,inVoice:false,muted:false,calls:new Map(),audios:new Map(),meters:new Map(),
-  lastFrom:null,lastTs:0,unread:0,typers:new Map(),typingSent:0,typingTimer:null};
+  lastFrom:null,lastTs:0,unread:0,popVoice:false,typers:new Map(),typingSent:0,typingTimer:null};
 
 /* ---------- avatars ---------- */
 function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%360}
@@ -492,7 +493,8 @@ function renderMembers(){const ul=$("#members");ul.textContent="";
     ul.appendChild(li)}
   const n=list.length;$("#memCount").textContent="In this room · "+n;
   const vc=list.filter(m=>m.inVoice).length;$("#headCount").textContent=n+(n===1?" person":" people")+(vc?" · "+vc+" in voice":"");
-  document.querySelectorAll(".toast .tjv").forEach(b=>b.classList.toggle("hidden",!anyVoice()||S.inVoice))}
+  const jv=anyVoice()&&!S.inVoice;document.querySelectorAll(".toast .tjv").forEach(b=>b.classList.toggle("hidden",!jv));
+  if(DESK&&jv!==S.popVoice){S.popVoice=jv;popup({kind:"voice",on:jv})}}
 function anyVoice(){for(const m of S.members.values())if(m.inVoice&&m.id!==S.myId)return true;return false}
 function nearBottom(){return msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<140}
 function append(node,force){const stick=force||nearBottom();const em=msgs.querySelector(".empty");if(em)em.remove();msgs.appendChild(node);if(stick)msgs.scrollTop=msgs.scrollHeight}
@@ -511,11 +513,12 @@ function sendText(text){text=(text||"").replace(/\s+$/,"").replace(/^\s*\n/,"");
 function onChat(m){if(m.from===S.myId)return;onTyping({from:m.from,on:false});renderMsg(m,false);notify(m)}
 
 /* ---------- edits ---------- */
-function setTag(m,txt,tidy){m.tag.textContent=txt||"";m.tag.classList.toggle("hidden",!txt);m.tag.classList.toggle("tidy",!!tidy)}
+function setTag(m,txt,tidy){m.tag.textContent=txt||"";m.tag.classList.toggle("hidden",!txt);m.tag.classList.toggle("tidy",!!tidy);m.tag.classList.remove("warn");m.tag.onclick=null}
 function showText(m,text){m.text=text;if(!m.editing)m.bub.textContent=text;m.edited=true;setTag(m,"edited")}
 /* someone else edited their message */
 function onEdit(d){const m=S.msgs.get(String(d.id));if(!m||m.mine||m.from!==d.from)return;const text=String(d.text||"").slice(0,4000);if(!text.trim())return;
-  showText(m,text);document.querySelectorAll('.toast[data-mid="'+CSS.escape(m.id)+'"] .tx').forEach(t=>t.textContent=text)}
+  showText(m,text);document.querySelectorAll('.toast[data-mid="'+CSS.escape(m.id)+'"] .tx').forEach(t=>t.textContent=text);
+  if(DESK)popup({kind:"update",id:m.id,text})}
 /* edit one of my messages and tell the room */
 function editMine(id,text,byUser){const m=S.msgs.get(id);if(!m||!m.mine)return false;text=(text||"").replace(/\s+$/,"").slice(0,4000);
   if(!text.trim()||text===m.text)return false;if(byUser)m.userEdited=true;showText(m,text);send({t:"edit",id,text});return true}
@@ -557,7 +560,7 @@ $("#copyLink").onclick=e=>copy(invite()).then(()=>flash(e.currentTarget,"Invite 
 $("#leaveRoomBtn").onclick=()=>{leaveRoom();location.hash="";};
 function leaveRoom(){S.leaving=true;cancelDict();if(S.inVoice)leaveVoice(true);stopTyping();destroyPeer();
   S.members.clear();S.code=null;S.isHost=false;S.leaving=false;msgs.textContent="";S.lastFrom=null;S.msgs.clear();S.owners.clear();hideNotice();
-  document.querySelectorAll(".toast").forEach(t=>t.remove());
+  document.querySelectorAll(".toast").forEach(t=>t.remove());if(DESK)popup({kind:"clear"});
   $("#room").classList.add("hidden");$("#welcome").classList.remove("hidden");wCode.value="";document.title="Frost";S.unread=0}
 
 /* ---------- notifications ---------- */
@@ -569,10 +572,15 @@ function chime(){if(!S.sound)return;const c=ac();if(!c)return;const t=c.currentT
   [[880,0],[1318.5,.09]].forEach(([f,d])=>{const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=f;
     g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.06,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.6);
     o.connect(g).connect(c.destination);o.start(t+d);o.stop(t+d+.65)})}
-function notify(m){chime();toast(m);
-  if(DESK){if(document.hidden||!S.focused){S.unread++;updateTitle();inv("notify",{title:m.name+" · Frost "+S.code,body:m.text.slice(0,180)}).catch(()=>{})}return}
-  if(document.hidden){S.unread++;updateTitle();
-    if("Notification"in window&&Notification.permission==="granted"){try{const n=new Notification(m.name+" · Frost "+S.code,{body:m.text.slice(0,180),tag:"frost-"+S.code,renotify:true});n.onclick=()=>{window.focus();n.close()}}catch(e){}}}}
+/* While you're in Frost (window focused and visible) messages just land in the chat: no popups.
+   Desktop app: otherwise Frost's own popup window (bottom-right, never takes focus).
+   Browser: a page can't draw outside the browser, so it uses system notifications then. */
+const inApp=()=>!document.hidden&&S.focused&&document.hasFocus();
+function popup(p){if(DESK)inv("popup_push",{payload:p}).catch(e=>console.log("[Frost] popup",e))}
+function notify(m){chime();if(inApp())return;S.unread++;updateTitle();
+  if(DESK){popup({kind:"msg",id:m.id?String(m.id):"",from:m.from,name:m.name,code:S.code,text:m.text.slice(0,400),voice:anyVoice()&&!S.inVoice});return}
+  if("Notification"in window&&Notification.permission==="granted"){try{const n=new Notification(m.name+" · Frost "+S.code,{body:m.text.slice(0,180),tag:"frost-"+S.code,renotify:true});n.onclick=()=>{window.focus();n.close()}}catch(e){}}
+  else if(!document.hidden)toast(m)}
 const toasts=$("#toasts");
 function toast(m){while(toasts.children.length>=3)toasts.firstElementChild.remove();
   const t=el("div","toast glass");if(m.id)t.dataset.mid=m.id;const h=el("div","th");h.appendChild(avatar(m.name,m.from));
@@ -684,7 +692,7 @@ const N={on:false,hold:false,busy:false,global:false,starting:null,shortcut:fals
 const M={stt:false,llm:false,downloading:false,status:null};
 function micLabel(){if(!S.micId)return null;const o=[...sMic.options].find(o=>o.value===S.micId);return o?o.textContent:null}
 async function nativeStart(h,fromGlobal){if(N.on||N.busy)return;
-  if(!S.code){if(fromGlobal&&!S.focused)inv("notify",{title:"Frost",body:"Join a room in Frost to dictate."}).catch(()=>{});else miniToast("Join a room to dictate");return}
+  if(!S.code){if(fromGlobal&&!inApp())popup({kind:"note",title:"Join a room to dictate",text:"Open Frost and join a room, then hold Ctrl+Space again."});else miniToast("Join a room to dictate");return}
   if(!M.stt){openModels();if(fromGlobal)inv("focus_window").catch(()=>{});return}
   N.on=true;N.hold=h;N.global=!!fromGlobal&&!S.focused;
   micBtn.classList.add("on");showPill("Listening… ",h?"release to stop":"Alt+D to stop");
@@ -699,7 +707,7 @@ async function nativeStop(){if(!N.on)return;const ok=await N.starting;if(!ok||!N
   deliverDictation(text)}
 function deliverDictation(raw){
   if(S.autoSend||N.global){if(!S.code)return;const id=sendText(raw);if(!id)return;
-    if(N.global&&!S.focused)inv("notify",{title:"Sent to "+S.code,body:raw.slice(0,180)}).catch(()=>{});
+    if(N.global&&!inApp())popup({kind:"note",title:"Sent to "+S.code,text:raw.slice(0,400)});
     tidySent(id,raw);return}
   setBase();input.value=base+raw;const snap=input.value;setGhost("");input.focus();startTyping();tidyComposer(raw,snap)}
 async function tidy(raw,skipId){if(!M.llm||!S.clean)return null;
@@ -713,18 +721,11 @@ async function tidySent(id,raw){if(!M.llm||!S.clean)return;const m=S.msgs.get(id
 async function tidyComposer(raw,snap){const r=await tidy(raw,null);if(!r||input.value!==snap)return;
   if(r.status==="fixed"&&r.text&&r.text.trim()){input.value=snap.slice(0,snap.length-raw.length)+r.text.trim();setGhost("")}
   else if(r.status==="unsure")miniToast("You may want to check that dictation before sending")}
-function reviewToast(id){const m=S.msgs.get(id);if(!m)return;while(toasts.children.length>=3)toasts.firstElementChild.remove();
-  const t=el("div","toast glass review");t.dataset.mid=id;const h=el("div","th");const ic=el("span","ricon");ic.innerHTML=ICON_ALERT;h.appendChild(ic);
-  const who=el("div");who.appendChild(el("b",null,"You may want to review the message you sent"));h.appendChild(who);
-  const x=el("button","icon");x.innerHTML=ICON_X;x.setAttribute("aria-label","Dismiss");h.appendChild(x);t.appendChild(h);
-  t.appendChild(el("div","tx","“"+m.text+"”"));
-  const r=el("div","tr");const eb=el("button","btn sm primary","Edit");eb.type="button";r.appendChild(eb);t.appendChild(r);
-  let timer,left=15000,start;const close=()=>{clearTimeout(timer);t.classList.add("out");setTimeout(()=>t.remove(),260)};
-  const run=()=>{start=Date.now();timer=setTimeout(close,left)};
-  t.addEventListener("mouseenter",()=>{clearTimeout(timer);left=Math.max(3000,left-(Date.now()-start))});t.addEventListener("mouseleave",run);
-  x.onclick=close;eb.onclick=()=>{close();if(DESK)inv("focus_window").catch(()=>{});startEdit(id)};
-  toasts.appendChild(t);run();
-  if(DESK&&!S.focused)inv("notify",{title:"Frost",body:"You may want to review the message you sent"}).catch(()=>{})}
+/* Cleanup wasn't sure about a dictated message. In Frost: a quiet "check this" note under the
+   message (no popup). Away from Frost: a review popup that opens the edit. */
+function reviewToast(id){const m=S.msgs.get(id);if(!m)return;
+  setTag(m,"may need a fix · click to edit");m.tag.classList.add("warn");m.tag.onclick=()=>startEdit(id);
+  if(!inApp())popup({kind:"review",id,text:m.text.slice(0,400)})}
 
 /* ---- desktop: voice model download ---- */
 const modelsView=$("#models"),mGo=$("#mGo"),mErr=$("#mErr");
@@ -764,6 +765,8 @@ if(DESK){
     if(p.phase==="error")mErr.textContent=p.message||"The download stopped. Check your connection and try again.";
     if(p.phase==="done"){if(p.id==="stt")M.stt=true;if(p.id==="llm")M.llm=true}modelsButton();deskHints()});
   TAURI.event.listen("models-finished",e=>{M.downloading=false;refreshModels().then(()=>{if(M.stt&&M.llm){miniToast("Voice models ready");setTimeout(closeModels,900)}})});
+  TAURI.event.listen("popup-action",e=>{const p=e.payload||{};S.focused=true;
+    if(p.action==="voice")joinVoice();else if(p.action==="review"&&p.id)startEdit(String(p.id));else input.focus()});
   TAURI.event.listen("ptt",e=>{if(e.payload==="pressed"){if(!N.on)nativeStart(true,true)}else if(e.payload==="released"){if(N.on&&N.hold)nativeStop()}});
   refreshModels().then(()=>{if((!M.stt||!M.llm)&&!store.get("modelsLater",false))openModels()});
 }
@@ -779,11 +782,11 @@ document.addEventListener("keydown",e=>{if($("#room").classList.contains("hidden
 document.addEventListener("keyup",e=>{if(!(e.code==="Space"||e.key==="Control"))return;
   if(DESK){if(N.on&&N.hold&&!N.global)nativeStop()}else if(dict&&hold)stopDict()});
 window.addEventListener("blur",()=>{S.focused=false;if(!DESK&&dict&&hold)stopDict();if(DESK&&N.on&&N.hold&&!N.shortcut)nativeStop()});
-window.addEventListener("focus",()=>{S.focused=true});
+window.addEventListener("focus",()=>{S.focused=true;if(DESK)popup({kind:"clear"})});
 
 /* ---------- settings ---------- */
 const setPop=$("#settings"),sName=$("#sName"),sAuto=$("#sAuto"),sSound=$("#sSound"),sNotif=$("#sNotif"),sClean=$("#sClean");
-function notifLabel(){if(DESK){sNotif.textContent="Desktop notifications on";sNotif.disabled=true;return}
+function notifLabel(){if(DESK){sNotif.textContent="Frost popups on when you're in another app";sNotif.disabled=true;return}
   if(!("Notification"in window)){sNotif.textContent="Notifications not supported here";sNotif.disabled=true;return}
   const p=Notification.permission;sNotif.textContent=p==="granted"?"Desktop notifications on":p==="denied"?"Notifications blocked in browser settings":"Enable desktop notifications";sNotif.disabled=p!=="default"}
 function openSettings(){sName.value=S.name;sAuto.checked=S.autoSend;sSound.checked=S.sound;sClean.checked=S.clean;notifLabel();refreshMics();if(DESK)refreshModels();

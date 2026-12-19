@@ -2,6 +2,8 @@ mod audio;
 mod llm;
 mod models;
 mod stt;
+#[cfg(desktop)]
+mod popup;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -147,18 +149,47 @@ async fn cleanup(state: State<'_, AppState>, text: String, context: Option<Vec<S
 }
 
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+fn focus_window(app: AppHandle) {
+    show_main(&app);
 }
 
-#[tauri::command]
-fn focus_window(app: AppHandle) {
+fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// Pass a toast (or an update to the toasts) from the main window to the popup window.
+#[tauri::command]
+fn popup_push(app: AppHandle, payload: serde_json::Value) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        popup::ensure(&app).map_err(|e| e.to_string())?;
+        app.emit_to("popup", "popup", payload).map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, payload);
+        Ok(())
+    }
+}
+
+/// The popup window reports how tall its toast stack is; 0 hides it.
+#[tauri::command]
+fn popup_layout(app: AppHandle, height: f64) {
+    #[cfg(desktop)]
+    popup::layout(&app, height);
+    #[cfg(not(desktop))]
+    let _ = (app, height);
+}
+
+/// A toast in the popup was clicked: bring Frost forward and tell the main window what to do.
+#[tauri::command]
+fn popup_action(app: AppHandle, action: String, id: Option<String>) {
+    show_main(&app);
+    let _ = app.emit_to("main", "popup-action", serde_json::json!({ "action": action, "id": id }));
 }
 
 #[cfg(desktop)]
@@ -193,7 +224,6 @@ fn setup_shortcut(_app: &tauri::App) -> ShortcutStatus {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let base = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("frost"));
             let models_dir = base.join("models");
@@ -212,6 +242,10 @@ pub fn run() {
                         let _ = l.warm_up();
                     }
                 });
+            }
+            #[cfg(desktop)]
+            if let Err(e) = popup::ensure(app.handle()) {
+                eprintln!("[frost] popup window: {e}");
             }
             let shortcut = setup_shortcut(app);
             app.manage(AppState {
@@ -233,8 +267,10 @@ pub fn run() {
             stt_stop,
             stt_cancel,
             cleanup,
-            notify,
-            focus_window
+            focus_window,
+            popup_push,
+            popup_layout,
+            popup_action
         ])
         .run(tauri::generate_context!())
         .expect("error while running Frost");

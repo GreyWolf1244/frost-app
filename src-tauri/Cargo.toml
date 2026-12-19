@@ -1,6 +1,6 @@
 [package]
 name = "frost"
-version = "0.1.0"
+version = "0.1.1"
 description = "Frost: rooms for text and voice, with on-device dictation"
 authors = ["Frost"]
 license = "MIT"
@@ -15,8 +15,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-notification = "2"
+tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Microphone capture (works on Windows, macOS, Linux and Android)
@@ -31,6 +30,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 sha2 = "0.10"
 bzip2 = "0.4"
 tar = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# Show the popup window without activating it (so it never steals focus).
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
